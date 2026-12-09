@@ -23,7 +23,7 @@ export default function Requirements({
   onNext: () => void;
 }) {
   const [editing, setEditing] = useState(!r);
-  const [raw, setRaw] = useState(r?.description || "");
+  const [raw, setRaw] = useState(r?.raw_text ?? r?.description ?? "");
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -72,11 +72,6 @@ export default function Requirements({
           <form
             onSubmit={async (e) => {
               e.preventDefault();
-              const text = raw.trim();
-              if (text) {
-                save.mutate(text);
-                return;
-              }
               if (file) {
                 setFileError("");
                 const content = (await file.text()).trim();
@@ -85,7 +80,10 @@ export default function Requirements({
                   return;
                 }
                 save.mutate(content);
+                return;
               }
+              const text = raw.trim();
+              if (text) save.mutate(text);
             }}
           >
             <label>
@@ -134,6 +132,7 @@ export default function Requirements({
                 </span>
               )}
             </div>
+            {file && <p className="field-hint">Analysis will use the selected file.</p>}
             <p className="field-hint">
               AI will structure your requirement, extract acceptance criteria,
               and flag anything that needs clarification.
@@ -170,6 +169,12 @@ export default function Requirements({
           r && (
             <>
               <p className="description-text">{r.description}</p>
+              {r.raw_text && r.raw_text !== r.description && (
+                <details>
+                  <summary>Submitted requirement text</summary>
+                  <p className="description-text">{r.raw_text}</p>
+                </details>
+              )}
               <div className="tags">
                 {r.domain_tags.map((t) => (
                   <span className="tag" key={t}>
@@ -253,7 +258,7 @@ export default function Requirements({
               <button
                 className="text-button"
                 onClick={() => {
-                  setRaw(r.description);
+                  setRaw(r.raw_text ?? r.description);
                   setFile(null);
                   setFileError("");
                   setEditing(true);

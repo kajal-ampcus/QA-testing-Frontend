@@ -23,8 +23,10 @@ export default function DiscoveryCoverage({ projectId, mapId, requirement, requi
   const uncovered = pages.filter(page => !page.requirements.some(req => approvedIds.has(req.id) && req.status === "APPROVED"));
   const codes = uncovered.map(page => page.state_code);
   const behaviorPages = pages.filter(page => page.requirements.some(req => req.id === requirement.id && req.form_behavior_missing));
-  const preview = useAction(projectId, async ({ exploratory, upgrade = false }: { exploratory: boolean; upgrade?: boolean }) => {
-    const selected = upgrade ? behaviorPages.map(page => page.state_code) : codes;
+  const preview = useAction(projectId, async ({ exploratory, upgrade = false, stateCode }: {
+    exploratory: boolean; upgrade?: boolean; stateCode?: string;
+  }) => {
+    const selected = upgrade ? behaviorPages.map(page => page.state_code) : stateCode ? [stateCode] : codes;
     const result = await api.discoveryRequirementDraft(projectId, { application_map_id: mapId, state_codes: selected, exploratory,
       behavioral: !exploratory, ...(upgrade ? { existing_requirement_id: requirement.id, expected_version: requirement.version } : {}) });
     if (!result.draft) throw new Error("No draft was returned");
@@ -57,14 +59,19 @@ export default function DiscoveryCoverage({ projectId, mapId, requirement, requi
         const saved = requirements.find(item => item.id === req.id)!;
         return `${saved.req_code}: ${saved.title}`;
       }).join("; ")}</li>)}</ul>
-    <p className="muted">Suggested matches use page names and headings. Review the ACs before generation; matching a page does not prove every behavior is specified.</p>
+    <p className="muted">Review the acceptance criteria for each suggested match before generating tests.</p>
     {behaviorPages.length > 0 && <div role="status"><strong>Form behavior coverage is missing</strong>
       <p>The approved ACs cover display only. Functional submission and negative validation rules have not been specified.</p>
       <Button busy={preview.isPending} onClick={() => preview.mutate({ exploratory: false, upgrade: true })}>Add functional and negative requirements</Button>
       {!!preview.error && <ErrorState error={preview.error} />}
     </div>}
     {uncovered.length > 0 && <>
-      <ul>{uncovered.map(page => <li key={page.state_code}>{page.url} — no approved requirement match
+      <p><strong>Requirements needed before generation</strong></p>
+      <ul>{uncovered.map(page => <li key={page.state_code}>{page.url} — no approved requirement match{" "}
+        <Button variant="secondary" busy={preview.isPending}
+          onClick={() => preview.mutate({ exploratory: false, stateCode: page.state_code })}>
+          Add requirement for {page.url}
+        </Button>
         {page.requirements.filter(req => req.id !== requirement.id && requirements.some(item => item.id === req.id)).map(req => <Button key={req.id} variant="secondary"
           onClick={() => req.status === "APPROVED" ? onChoose(req.id, [page.state_code])
             : onPrepared(requirements.find(item => item.id === req.id)!, [page.state_code])}>

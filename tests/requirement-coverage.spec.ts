@@ -27,8 +27,8 @@ test("Login generation uses matched pages and Feedback-only selection cannot gen
   await expect(page.getByRole("region", { name: "Requirement coverage" })).toContainText("/en/feedback");
 });
 
-test("discovered Feedback draft can be reviewed, edited and sent to approval", async ({ page }) => {
-  await page.getByRole("button", { name: "Draft requirements from discovery" }).click();
+test("a missing page requirement can be added and sent to approval for that page", async ({ page }) => {
+  await page.getByRole("button", { name: "Add requirement for /en/feedback" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Discovery does not establish submission success");
   await dialog.getByLabel("Title", { exact: true }).fill("Feedback form requirements");
@@ -37,7 +37,7 @@ test("discovered Feedback draft can be reviewed, edited and sent to approval", a
   const body = (await request).postDataJSON();
   expect(body.state_codes).toEqual(["S2"]);
   expect(body.title).toBe("Feedback form requirements");
-  await expect(page.locator("output")).toHaveText("Approval: feedback S1,S2");
+  await expect(page.locator("output")).toHaveText("Approval: feedback S2");
 });
 
 test("linking existing requirements requests review of a new version", async ({ page }) => {
@@ -45,7 +45,7 @@ test("linking existing requirements requests review of a new version", async ({ 
   const request = page.waitForRequest(req => req.url().endsWith("discovery-scope"));
   await page.getByRole("button", { name: "Link pages and review" }).click();
   expect((await request).postDataJSON()).toEqual({ application_map_id: "map", state_codes: ["S2"], expected_version: 1 });
-  await expect(page.locator("output")).toHaveText("Approval: login S1,S2");
+  await expect(page.locator("output")).toHaveText("Approval: login S2");
 });
 
 test("approved Login and Feedback remain available together and generate in one action", async ({ page }) => {

@@ -508,7 +508,7 @@ export function Generate({
         {chosenStates.length > 0 && <DiscoveryCoverage projectId={r.project_id} mapId={map.id} requirement={r}
           requirements={requirements ?? [r]} coverage={coverage}
           onChoose={id => onChooseRequirement?.(id, chosenStates.map(state => state.state_code))}
-          onPrepared={saved => onRequirementPrepared?.(saved, chosenStates.map(state => state.state_code))} />}
+          onPrepared={(saved, codes) => onRequirementPrepared?.(saved, codes)} />}
         <div className="actions">
           <Button disabled={matchedCodes.length === 0 || !coverage.isSuccess || coverage.isFetching} busy={pending}
             onClick={() => onGenerate(scope === "ungenerated" ? "ungenerated" : "all", [], [],

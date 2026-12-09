@@ -162,7 +162,8 @@ export default function Workspace({ id }: { id: string }) {
       : nextStage(r, map.data, tests.data);
   const desired = params.get("stage");
   const parsed = desired === null ? inferred : Number(desired);
-  const stage = Math.max(
+  const reviewingSavedDiscovery = parsed === 2 && !!map.data && available < 2;
+  const stage = reviewingSavedDiscovery ? 2 : Math.max(
     0,
     Math.min(Number.isInteger(parsed) ? parsed : inferred, available),
   );

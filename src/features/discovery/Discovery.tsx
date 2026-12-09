@@ -291,6 +291,38 @@ export default function Discovery({
    * after a run.
    */
   const discoveredRole = map?.discovered_as_role ?? null;
+  const reviewOnly = requirement.status !== "APPROVED" || requirement.ambiguities.length > 0;
+  const savedPages = map && (
+    <section aria-label="Crawled pages">
+      <h3>Crawled pages</h3>
+      <ul>
+        {[...new Set(map.states.map((state) => state.url_pattern))].map((path) => (
+          <li key={path}><code>{path}</code></li>
+        ))}
+      </ul>
+      {map.termination_reason === "AWAITING_BRANCH_SELECTION" && (
+        <p>Guided discovery paused for the next path selection.</p>
+      )}
+    </section>
+  );
+
+  if (reviewOnly && map) {
+    return (
+      <Card>
+        {savedPages}
+        <p>Resolve the requirement clarifications and approve the requirement to continue discovery.</p>
+        {guidedMap && (
+          <>
+            <RoleSelector roles={roles} active={role.id} selectedCount={0}
+              onSelect={(active) => updateExplorer({ ...explorer, active })} />
+            <DiscoveryPaths key={role.id} paths={role.paths} states={map.states}
+              baseURL={map.base_url} selected={[]} onSelect={() => {}}
+              onRunAgain={() => {}} disabled />
+          </>
+        )}
+      </Card>
+    );
+  }
 
   return (
     <div className="two-column discovery-layout">
@@ -363,6 +395,7 @@ export default function Discovery({
             </div>
           </section>
         )}
+        {!awaitingFreshMap && savedPages}
         {guidedMap && !awaitingFreshMap && (
           <DiscoveryPaths
             key={role.id}

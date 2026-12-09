@@ -60,6 +60,7 @@ export interface Requirement {
   status: string;
   title: string;
   description: string;
+  raw_text?: string;
   acceptance_criteria: { id: string; text: string; source: string }[];
   ambiguities: {
     field: string;

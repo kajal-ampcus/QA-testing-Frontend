@@ -11,8 +11,8 @@ import "../src/app/styles.css";
 const login = { id: "login", project_id: "p", req_code: "REQ-001", title: "Login", version: 1, status: "APPROVED",
   acceptance_criteria: [{ id: "AC-1", text: "Login accepts valid credentials" }], ambiguities: [] } as unknown as Requirement;
 const map = { id: "map", version: 6, status: "COMPLETE", states: [
-  { state_code: "S1", url_pattern: "/en/login", fingerprint: "login" },
-  { state_code: "S2", url_pattern: "/en/feedback", fingerprint: "feedback" },
+  { state_code: "S1", url_pattern: "/en/login", fingerprint: "login", elements: [] },
+  { state_code: "S2", url_pattern: "/en/feedback", fingerprint: "feedback", elements: [] },
 ] } as AppMap;
 function Harness() {
   const [output, setOutput] = useState("");
@@ -21,7 +21,7 @@ function Harness() {
   const feedbackRequirement = { ...login, id: "feedback", title: "Feedback", req_code: "REQ-002",
     domain_tags: ["discovery-route:/en/feedback"], acceptance_criteria: [{ id: "AC-1", text: 'Observed control "Name" with role textbox is visible on "/en/feedback".', source: "OBSERVED_DOM" }] };
   const selected = feedback || multi ? feedbackRequirement : login;
-  const selectedMap = multi ? { ...map, states: [...map.states, { state_code: "S3", url_pattern: "/en", fingerprint: "home" }] } as AppMap : map;
+  const selectedMap = multi ? { ...map, states: [...map.states, { state_code: "S3", url_pattern: "/en", fingerprint: "home", elements: [] }] } as AppMap : map;
   return <><Generate requirement={selected} requirements={multi ? [login, feedbackRequirement] : [selected]} map={selectedMap} pending={false} error={null}
     initialStateCodes={multi ? ["S1", "S2", "S3"] : feedback ? ["S2"] : []}
     onGenerate={async (_scope, _areas, _modules, codes, _regenerate, targets) => {
