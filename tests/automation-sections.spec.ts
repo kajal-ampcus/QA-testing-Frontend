@@ -3,6 +3,8 @@ test("Automation sections collapse independently and preserve case selection", a
   page.on("pageerror", error => console.log("BROWSER ERROR", error.message));
   await page.route("**/api/v1/**", route => route.fulfill({json: route.request().url().includes("credentials") ? [] : {generations:[]}}));
   await page.goto("/tests/automation-sections-harness.html");
+  await expect(page.getByRole("heading", {name: "Not eligible"})).toBeVisible();
+  await expect(page.getByText("Stale: the requirement version changed after this case was approved.")).toBeVisible();
   const about = page.getByRole("button", {name:/About\s*30 cases/});
   const contact = page.getByRole("button", {name:/Contact\s*30 cases/});
   await expect(about).toHaveAttribute("aria-expanded","false");

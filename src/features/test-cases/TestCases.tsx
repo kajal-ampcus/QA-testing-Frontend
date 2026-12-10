@@ -618,10 +618,11 @@ export default function TestCases({
   const [importMessage, setImportMessage] = useState("");
   const [importWarning, setImportWarning] = useState("");
   const [importPreview, setImportPreview] = useState<any>();
-  const [choosingImportRequirement, setChoosingImportRequirement] = useState(false);
+  const [pendingImportFile, setPendingImportFile] = useState<File>();
   const [importRequirementId, setImportRequirementId] = useState("");
-  const importRequirement = requirements.find(r => r.id === (importRequirementId || requirement?.id))
+  const defaultImportRequirement = requirements.find(r => r.id === requirement?.id)
     ?? (requirements.length === 1 ? requirements[0] : undefined);
+  const importRequirement = requirements.find(r => r.id === importRequirementId);
   // Regeneration retains previous approved cases as audit history but removes
   // them from the active review set. The newly generated cases are DRAFT.
   const activeTests = tests.filter((test) => test.status !== "OUTDATED"
@@ -643,33 +644,42 @@ export default function TestCases({
     setSelected(undefined);
     setEditingId(undefined);
   });
-  const importExcel = useAction(projectId, async (file: File) => {
+  const importExcel = useAction(projectId, async ({ file, requirementId, mapId }: {
+    file: File;
+    requirementId: string;
+    mapId: string;
+  }) => {
     setImportMessage("");
     setImportWarning("");
-    if (!map || !importRequirement) {
-      throw new Error("Select a requirement and complete discovery first.");
-    }
     const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
     const cases = parseExcelTestCases(workbook);
-    const preview = await api.previewTestImport(projectId, { requirement_id: importRequirement.id, application_map_id: map.id, filename: file.name,
+    const preview = await api.previewTestImport(projectId, { requirement_id: requirementId, application_map_id: mapId, filename: file.name,
       rows: cases.map(({ rowNumber, expectedResult, stepNotes, ...item }) => ({ ...item, row_number: rowNumber, expected_result: expectedResult, step_notes: stepNotes })) });
-    setImportPreview({ ...preview, filename: file.name, requirementId: importRequirement.id, mapId: map.id });
+    setImportPreview({ ...preview, filename: file.name, requirementId, mapId });
     return null;
   });
   const confirmImport = useAction(projectId, async () => {
-    if (!importPreview || !requirement || !map) return null;
-    return api.confirmTestImport(projectId, { requirement_id: requirement.id, application_map_id: map.id, filename: importPreview.filename,
+    if (!importPreview) return null;
+    return api.confirmTestImport(projectId, { requirement_id: importPreview.requirementId, application_map_id: importPreview.mapId, filename: importPreview.filename,
       rows: importPreview.rows.map((item: any) => ({ ...item.row, state_code: item.state_code !== undefined ? item.state_code : item.detected_state_code, page_confirmed: !!item.page_confirmed })) });
   }, (result) => { const imported = result?.results.filter((r: any) => r.status === "imported").length ?? 0; const issues = result?.results.filter((r: any) => r.status === "invalid" || r.status === "unmapped") ?? []; setImportMessage(`${imported} Excel test case${imported === 1 ? "" : "s"} imported as drafts.${issues.length ? ` ${issues.map((r: any) => `Row ${r.row_number}: ${r.error}`).join("; ")}` : ""}`); if (!issues.length) setImportPreview(undefined); });
   const changeImportPage = (index: number, value: string) => {
     const item = importPreview?.rows[index];
-    setImportPreview((current: any) => ({ ...current, rows: current.rows.map((row: any, i: number) => i === index ? { ...row, state_code: value || null, page_confirmed: !!value, mapping_refresh: !!value } : row) }));
-    if (!value || !item || !requirement || !map) return;
-    void api.previewTestImport(projectId, { requirement_id: requirement.id, application_map_id: map.id, filename: importPreview.filename,
-      rows: [{ ...item.row, state_code: value }] }).then((response: any) => {
+    if (!item) return;
+    const mappingRequest = value ? Symbol() : undefined;
+    setImportPreview((current: any) => ({ ...current, rows: current.rows.map((row: any, i: number) => i === index ? { ...row, state_code: value || null, page_confirmed: !!value, mapping_refresh: mappingRequest } : row) }));
+    if (!value) return;
+    const finishMapping = (assessment: Record<string, unknown>) => setImportPreview((current: any) => current ? ({
+      ...current,
+      rows: current.rows.map((row: any) => row.mapping_refresh === mappingRequest
+        ? { ...row, ...assessment, mapping_refresh: undefined }
+        : row),
+    }) : current);
+    void api.previewTestImport(projectId, { requirement_id: importPreview.requirementId, application_map_id: importPreview.mapId, filename: importPreview.filename,
+      rows: [{ ...item.row, state_code: value }] }).then((response) => {
         const assessed = response.rows[0];
-        setImportPreview((current: any) => current ? ({ ...current, rows: current.rows.map((row: any, i: number) => i === index && row.state_code === value ? { ...row, readiness: assessed.readiness, readiness_issues: assessed.readiness_issues, step_mappings: assessed.step_mappings, assessed_state_code: assessed.assessed_state_code, mapping_refresh: false } : row) }) : current);
-      }).catch(() => setImportPreview((current: any) => current ? ({ ...current, rows: current.rows.map((row: any, i: number) => i === index && row.state_code === value ? { ...row, mapping_refresh: false, readiness: "review_needed", readiness_issues: ["Could not assess the selected page; review after import."], step_mappings: [] } : row) }) : current));
+        finishMapping({ readiness: assessed.readiness, readiness_issues: assessed.readiness_issues, step_mappings: assessed.step_mappings, assessed_state_code: assessed.assessed_state_code });
+      }).catch(() => finishMapping({ readiness: "review_needed", readiness_issues: ["Could not assess the selected page; review after import."], step_mappings: [] }));
   };
   const bulkReview = useAction(
     projectId,
@@ -742,8 +752,8 @@ export default function TestCases({
         revision={tests.map((test) => `${test.id}:${test.current_version}:${test.status}`).sort().join("|")}
         generation={result ? JSON.stringify(result) : undefined}
         busy={!!generatingWholeGraph || !!completingCoverage} />
-      {choosingImportRequirement && <DetailDrawer title="Import Excel" onClose={() => setChoosingImportRequirement(false)}>
-        {!map ? <p>Complete discovery before importing test cases.</p> : !requirements.length ? <p>Add a requirement before importing test cases.</p> : <>
+      {pendingImportFile && <DetailDrawer title="Import Excel" onClose={() => setPendingImportFile(undefined)}>
+          <p>{pendingImportFile.name}</p>
           <label>Import into requirement
             <select aria-label="Import into requirement" value={importRequirement?.id ?? ""}
               onChange={event => setImportRequirementId(event.target.value)}>
@@ -751,11 +761,11 @@ export default function TestCases({
               {requirements.map(r => <option key={r.id} value={r.id}>{r.req_code}: {r.title}</option>)}
             </select>
           </label>
-          <Button disabled={!importRequirement} onClick={() => {
-            setChoosingImportRequirement(false);
-            importInput.current?.click();
-          }}>Choose Excel file</Button>
-        </>}
+          <Button disabled={!importRequirement || !map} onClick={() => {
+            if (!importRequirement || !map) return;
+            importExcel.mutate({ file: pendingImportFile, requirementId: importRequirement.id, mapId: map.id });
+            setPendingImportFile(undefined);
+          }}>Preview import</Button>
       </DetailDrawer>}
       <Card className="test-card">
         <div className="card-heading">
@@ -781,13 +791,23 @@ export default function TestCases({
                 Add Custom Case
             </Button>
             <input ref={importInput} type="file" accept=".xlsx,.xls" className="sr-only"
-              onChange={(event) => { const file = event.target.files?.[0]; if (file) importExcel.mutate(file); event.currentTarget.value = ""; }} />
-            <Button variant="secondary" className="test-import-button" onClick={() => {
-              if (map && importRequirement) importInput.current?.click();
-              else setChoosingImportRequirement(true);
-            }} busy={importExcel.isPending} disabled={!!importPreview}>
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.currentTarget.value = "";
+                if (!file || !map) return;
+                if (defaultImportRequirement) {
+                  importExcel.mutate({ file, requirementId: defaultImportRequirement.id, mapId: map.id });
+                } else {
+                  setImportRequirementId("");
+                  setPendingImportFile(file);
+                }
+              }} />
+            <Button variant="secondary" className="test-import-button" onClick={() => importInput.current?.click()}
+              busy={importExcel.isPending} disabled={!!importPreview || !map || !requirements.length}>
               <Plus size={15} /> Import Excel
             </Button>
+            {!map && <p>Complete discovery before importing test cases.</p>}
+            {map && !requirements.length && <p>Add a requirement before importing test cases.</p>}
             <Button
               variant="secondary"
               onClick={exportTests}

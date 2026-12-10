@@ -627,13 +627,6 @@ export default function Automation({
   );
 }
 
-/**
- * Actions available for an already generated automation suite.
- *
- * FIX:
- * `result` is explicitly accepted here because this component uses
- * result.generation_id and result.vscode_url.
- */
 function SuiteActions({
   projectId,
   result,
@@ -692,20 +685,6 @@ function SuiteActions({
           <a
             className="button secondary"
             href={result.vscode_url}
-            onClick={(event) => {
-              event.preventDefault();
-              setDownloadError("");
-              void beforeAccess()
-                .then(() => api.materializeAutomationInputs(projectId, result.generation_id, includeCredentials))
-                .then(() => {
-                  window.location.href = result.vscode_url!;
-                })
-                .catch((error: unknown) =>
-                  setDownloadError(
-                    error instanceof Error ? error.message : "Save failed.",
-                  ),
-                );
-            }}
           >
             Open in VS Code
           </a>
