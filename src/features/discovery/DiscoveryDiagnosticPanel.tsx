@@ -30,7 +30,7 @@ import {
   CheckCircle2,
   XCircle,
 } from "lucide-react";
-import type { DiscoveryDiagnostic } from "../../types/api";
+import type { DiscoveryCheckpoint, DiscoveryDiagnostic } from "../../types/api";
 import { Button } from "../../components/ui";
 
 /* ── helpers ──────────────────────────────────────────────────────── */
@@ -104,6 +104,8 @@ export function DiscoveryDiagnosticPanel({
   awaitingSelection = false,
   waitingForInput = false,
   waitingForLoginChoice = false,
+  reachedTimeLimit = false,
+  browserActions,
 }: {
   diagnostic: DiscoveryDiagnostic;
   status: string;
@@ -111,11 +113,16 @@ export function DiscoveryDiagnosticPanel({
   awaitingSelection?: boolean;
   waitingForInput?: boolean;
   waitingForLoginChoice?: boolean;
+  reachedTimeLimit?: boolean;
+  browserActions?: DiscoveryCheckpoint["action_log"];
 }) {
   const isFailed = status === "FAILED";
   const consoleErrors = diagnostic.console_errors ?? [];
   const networkErrors = diagnostic.network_errors ?? [];
   const failedActions = diagnostic.failed_actions ?? [];
+  const dropdownFailures = (browserActions ?? []).filter(action =>
+    action.status === "failed" && /^(?:open dropdown:|(?:enter text in )?choose an option in )/i.test(action.description),
+  );
   const securityVerificationRequired =
     diagnostic.security_verification_required ?? false;
 
@@ -124,7 +131,8 @@ export function DiscoveryDiagnosticPanel({
     (diagnostic.login_error ? 1 : 0) +
     consoleErrors.length +
     networkErrors.length +
-    failedActions.length;
+    failedActions.length +
+    dropdownFailures.length;
 
   if (waitingForInput && totalIssues === 0 && !isFailed) {
     return <div className="notice" role="status">
@@ -142,6 +150,13 @@ export function DiscoveryDiagnosticPanel({
     </div>;
   }
 
+  if (reachedTimeLimit && totalIssues === 0 && !isFailed) {
+    return <div className="notice" role="status">
+      <strong>Discovery reached its time limit</strong>
+      <p>The partial map and remaining paths are saved. Continue Discovery to inspect the remaining pages.</p>
+    </div>;
+  }
+
   return (
     <div className="diag-panel">
       {/* ── 1. Summary banner ───────────────────────────────────── */}
@@ -151,17 +166,21 @@ export function DiscoveryDiagnosticPanel({
         </div>
         <div className="diag-banner-body">
           <strong>
-            {securityVerificationRequired
+            {reachedTimeLimit
+              ? "Discovery reached its time limit"
+              : securityVerificationRequired
               ? "Discovery paused - security verification required"
               : isFailed
               ? "Discovery failed — application was not mapped"
               : "Discovery completed with issues — map may be incomplete"}
           </strong>
-          {diagnostic.termination_detail && (
+          {!reachedTimeLimit && diagnostic.termination_detail && (
             <p>{diagnostic.termination_detail}</p>
           )}
           <p className="diag-banner-hint">
-            {securityVerificationRequired ? (
+            {reachedTimeLimit ? (
+              <>The partial map and remaining paths are saved. Continue Discovery to inspect the remaining pages.</>
+            ) : securityVerificationRequired ? (
               <>The target blocked the discovery browser before application content loaded. Configure test access as described below, then continue discovery.</>
             ) : (
               <>
@@ -401,10 +420,18 @@ export function DiscoveryDiagnosticPanel({
       </Section>
 
       {/* ── 7. Download report ───────────────────────────────────── */}
+      {dropdownFailures.length > 0 && (
+        <Section icon={<MousePointerClick size={15} />} title="Dropdown actions" count={dropdownFailures.length}>
+          <ul>
+            {dropdownFailures.map(action => (
+              <li key={action.id}>{action.description}{action.error && <p>{action.error}</p>}</li>
+            ))}
+          </ul>
+        </Section>
+      )}
       <div className="diag-footer">
         <p className="diag-fix-hint" style={{ margin: 0 }}>
-          Download this report and share it with your developer to get these
-          issues fixed before retrying discovery.
+          Download the report to review the recorded discovery issues.
         </p>
         <Button
           variant="secondary"
@@ -415,6 +442,7 @@ export function DiscoveryDiagnosticPanel({
                 status,
                 generated_at: new Date().toISOString(),
                 diagnostic,
+                dropdown_failures: dropdownFailures,
               },
               `discovery-diagnostic-${mapId.slice(0, 8)}.json`,
             )

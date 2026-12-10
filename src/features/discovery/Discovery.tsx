@@ -750,6 +750,8 @@ export default function Discovery({
           !running &&
           (map.diagnostic_evidence || loginFailureNotice(map)) && (
             <DiscoveryDiagnosticPanel
+              reachedTimeLimit={map.termination_reason === "MAX_DURATION_REACHED"}
+              browserActions={map.discovery_checkpoint?.action_log}
               waitingForInput={map.termination_reason === "WAITING_FOR_INPUT"}
               waitingForLoginChoice={map.discovery_checkpoint?.input_requests?.some(
                 (request) =>
